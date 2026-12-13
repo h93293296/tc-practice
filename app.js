@@ -16,15 +16,23 @@ function h(tag, attrs, ...kids){
 function dec(t){ try{ t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; const s=atob(t); const b=new Uint8Array(s.length); for(let i=0;i<s.length;i++) b[i]=s.charCodeAt(i); return JSON.parse(new TextDecoder().decode(b)); }catch(e){ return null; } }
 const ok=a=>a&&typeof a==="object"&&/^[a-z0-9-]{1,40}$/.test(a.sid||"")&&/^[A-Za-z0-9-]{1,40}$/.test(a.aid||"")&&/^[A-Za-z0-9]{16,64}$/.test(a.tok||"")&&Array.isArray(a.secs);
 
-function start(){
+const b64d=t=>{ t=t.replace(/-/g,"+").replace(/_/g,"/"); while(t.length%4) t+="="; const b=atob(t); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; };
+function say(title,text){ app.textContent=""; app.append(h("header",{},h("p",{class:"eyebrow",text:"Practice"}),h("h1",{text:title}),h("p",{class:"lead",text:text}))); }
+async function start(){
   app.textContent="";
-  const m=/^#a=([A-Za-z0-9_-]+)$/.exec(location.hash);
-  const a=m?dec(m[1]):null;
-  if(!ok(a)){
-    app.append(h("header",{},h("p",{class:"eyebrow",text:"Practice"}),h("h1",{text:"Open your link"}),
-      h("p",{class:"lead",text:"Please open the practice link from your tutor's email. This page cannot be used without it."})));
-    return;
-  }
+  const m=/^#\/([A-Za-z0-9_-]{12})\.([A-Za-z0-9_-]{22})$/.exec(location.hash);
+  if(!m){ say("Open your link","Please open the practice link from your tutor's email. This page cannot be used without it."); return; }
+  const id=m[1]; let a=null;
+  try{
+    const r=await fetch("a/"+id+".json",{cache:"no-store"});
+    if(!r.ok){ say("Link not found","This practice link is not valid or has been removed. Ask your tutor for a new one."); return; }
+    const j=await r.json();
+    const key=await crypto.subtle.importKey("raw",b64d(m[2]),"AES-GCM",false,["decrypt"]);
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(j.iv),additionalData:new TextEncoder().encode(id)},key,b64d(j.ct));
+    a=JSON.parse(new TextDecoder().decode(pt));
+  }catch(e){ say("Link not valid","This practice link could not be opened. Please use the exact link from your tutor's email."); return; }
+  if(!ok(a)){ say("Link not valid","This practice link could not be opened."); return; }
+  if(a.exp && Date.now()>a.exp){ say("Link expired","This practice link has expired. Ask your tutor for a new one."); return; }
   render(a);
 }
 
